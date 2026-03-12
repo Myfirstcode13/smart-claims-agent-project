@@ -1,6 +1,7 @@
 """
-Lab 8: Production Readiness — Tracing, Security, Versioning
+Lab 8: Production Readiness - Tracing, Security, Versioning
 =============================================================
+v2.x - Standard OpenTelemetry (no AIProjectInstrumentor)
 Run: python labs/lab8_production.py
 """
  
@@ -17,9 +18,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import (
     SimpleSpanProcessor, ConsoleSpanExporter,
 )
-from azure.ai.projects.models import (
-    AIProjectInstrumentor, PromptAgentDefinition,
-)
+from azure.ai.projects.models import PromptAgentDefinition
 from azure.core.exceptions import HttpResponseError, ClientAuthenticationError
 from utils.config import get_clients, MODEL, print_header, print_step
  
@@ -27,19 +26,24 @@ from utils.config import get_clients, MODEL, print_header, print_step
 def main():
     print_header(8, "Production Readiness")
  
-    # ═══ TRACING ════════════════════════════════════════
+    # -- Step 1: Enable OpenTelemetry Tracing ------------
     print_step("Step 1: Enable OpenTelemetry Tracing")
  
     provider = TracerProvider()
     provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter()))
     trace.set_tracer_provider(provider)
-    AIProjectInstrumentor().instrument()
-    print("   ✅ Tracing enabled (console exporter)")
+ 
+    # v2.x: Use standard OpenTelemetry instrumentation
+    # The SDK auto-emits spans when AZURE_EXPERIMENTAL_ENABLE_GENAI_TRACING=true
+    # For Azure Monitor in production:
+    #   from azure.monitor.opentelemetry import configure_azure_monitor
+    #   configure_azure_monitor(connection_string="InstrumentationKey=...")
+    print("   [OK] Tracing enabled (console exporter)")
     print("   For production: use azure-monitor-opentelemetry")
  
     project_client, openai_client = get_clients()
  
-    # ═══ ERROR HANDLING ═════════════════════════════════
+    # -- Step 2: Error Handling Pattern ------------------
     print_step("Step 2: Error Handling Pattern")
  
     def safe_call(openai_client, agent, user_input, conv_id=None):
@@ -64,9 +68,9 @@ def main():
         except Exception as e:
             return {"ok": False, "error": str(e)}
  
-    print("   ✅ safe_call() wrapper defined")
+    print("   [OK] safe_call() wrapper defined")
  
-    # ═══ VERSIONING ═════════════════════════════════════
+    # -- Step 3: Agent Versioning ------------------------
     print_step("Step 3: Agent Versioning")
  
     v1 = project_client.agents.create_version(
@@ -86,45 +90,39 @@ def main():
         ),
     )
     print(f"   v2: {v2.name} version={v2.version}")
-    print("   Both versions coexist — route traffic by version number")
+    print("   Both versions coexist - route traffic by version number")
  
     # Test with error handler
     result = safe_call(openai_client, v2, "Hello from v2!")
     if result["ok"]:
-        print(f"   🤖 v2 says: {result['text'][:200]}")
+        print(f"   v2 says: {result['text'][:200]}")
     else:
-        print(f"   ❌ Error: {result['error']}")
+        print(f"   Error: {result['error']}")
  
-    # ═══ SECURITY CHECKLIST ═════════════════════════════
+    # -- Step 4: Security Checklist ----------------------
     print_step("Step 4: Security Best Practices")
-    print("""
-   ┌─────────────────────────────────────────────────────┐
-   │ Practice            │ Details                        │
-   ├─────────────────────┼────────────────────────────────┤
-   │ Auth in production  │ ManagedIdentityCredential      │
-   │ Least-privilege     │ Azure AI User for developers   │
-   │ Secrets             │ Azure Key Vault (not .env)     │
-   │ Input validation    │ Limit length, strip control    │
-   │ Audit logging       │ Enable in Foundry settings     │
-   └─────────────────────┴────────────────────────────────┘
-    """)
+    print()
+    print("   | Practice            | Details                        |")
+    print("   |---------------------|--------------------------------|")
+    print("   | Auth in production  | ManagedIdentityCredential      |")
+    print("   | Least-privilege     | Azure AI User for developers   |")
+    print("   | Secrets             | Azure Key Vault (not .env)     |")
+    print("   | Input validation    | Limit length, strip control    |")
+    print("   | Audit logging       | Enable in Foundry settings     |")
  
-    # ═══ COST TABLE ═════════════════════════════════════
+    # -- Step 5: Cost Management -------------------------
     print_step("Step 5: Cost Management")
-    print("""
-   ┌──────────────────────┬───────────────────────────────┐
-   │ Component            │ Pricing Basis                 │
-   ├──────────────────────┼───────────────────────────────┤
-   │ GPT-4o-mini model    │ Per input/output token        │
-   │ Code Interpreter     │ Per session (1-hour active)   │
-   │ File Storage         │ Per GB stored                 │
-   │ Tavily Search        │ Per API call (1K free/month)  │
-   │ Vector Store         │ Per GB indexed                │
-   └──────────────────────┴───────────────────────────────┘
-   Tip: gpt-4o-mini is ~10x cheaper than gpt-4o.
-    """)
+    print()
+    print("   | Component            | Pricing Basis                 |")
+    print("   |----------------------|-------------------------------|")
+    print("   | GPT-4o-mini model    | Per input/output token        |")
+    print("   | Code Interpreter     | Per session (1-hour active)   |")
+    print("   | File Storage         | Per GB stored                 |")
+    print("   | Tavily Search        | Per API call (1K free/month)  |")
+    print("   | Vector Store         | Per GB indexed                |")
+    print("   Tip: gpt-4o-mini is ~10x cheaper than gpt-4o.")
  
-    # ═══ CLEANUP ════════════════════════════════════════
+    # -- Step 6: Clean Up All Lab Agents -----------------
     print_step("Step 6: Clean Up All Lab Agents")
     for name in [
         "smartclaims-hello", "smartclaims-policy-qa",
@@ -134,13 +132,13 @@ def main():
     ]:
         try:
             project_client.agents.delete_agent(name)
-            print(f"   ✅ Deleted: {name}")
+            print(f"   [OK] Deleted: {name}")
         except Exception:
-            print(f"   ⏭️  Skipped: {name}")
+            print(f"   [SKIP] {name}")
  
     print(f"\n{'='*65}")
-    print("  ✅ Lab 8 Complete!")
-    print("  Next → Lab 9: FastAPI Web App Deployment")
+    print("  [OK] Lab 8 Complete!")
+    print("  Next: Lab 9 - FastAPI Web App Deployment")
     print(f"{'='*65}\n")
  
  

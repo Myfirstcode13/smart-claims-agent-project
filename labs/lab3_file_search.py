@@ -93,7 +93,7 @@ def main():
  
     # ── Step 5: Clean up ────────────────────────────────
     print_step("Step 5: Clean Up")
-    project_client.agents.delete_agent(agent.name)
+    project_client.agents.delete(agent.name)
     openai_client.vector_stores.delete(vector_store.id)
     print("   ✅ Agent and Vector Store deleted")
  

@@ -99,7 +99,7 @@ def main():
     # Always delete agents when done to keep project clean.
     print_step("Step 5: Clean Up")
  
-    project_client.agents.delete_agent(agent.name)
+    project_client.agents.delete(agent.name)
     print(f"   ✅ Agent '{agent.name}' deleted")
  
     print(f"\n{'='*65}")

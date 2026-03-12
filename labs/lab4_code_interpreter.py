@@ -15,7 +15,7 @@ from utils.config import (
 from azure.ai.projects.models import (
     PromptAgentDefinition,
     CodeInterpreterTool,
-    CodeInterpreterToolAuto,
+    CodeInterpreterContainerAuto,
 )
  
  
@@ -35,13 +35,13 @@ def main():
     print(f"   File uploaded: {file.id}")
  
     # ── Step 2: Configure Code Interpreter ──────────────
-    # CodeInterpreterToolAuto creates a Python sandbox
+    # CodeInterpreterContainerAuto creates a Python sandbox
     # with your CSV pre-loaded. The agent can read this
     # file inside its sandbox using pandas.
     print_step("Step 2: Configure Code Interpreter")
  
     code_interpreter = CodeInterpreterTool(
-        container=CodeInterpreterToolAuto(file_ids=[file.id])
+        container=CodeInterpreterContainerAuto(file_ids=[file.id])
     )
     print("   ✅ Sandbox configured with claims CSV")
  
@@ -129,7 +129,7 @@ def main():
  
     # ── Step 6: Clean up ────────────────────────────────
     print_step("Step 6: Clean Up")
-    project_client.agents.delete_agent(agent.name)
+    project_client.agents.delete(agent.name)
     print("   ✅ Agent deleted")
  
     print(f"\n{'='*65}")

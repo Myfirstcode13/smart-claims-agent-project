@@ -1,9 +1,7 @@
 """
-Lab 7: Tavily Web Search — Regulatory Intelligence
+Lab 7: Tavily Web Search - Regulatory Intelligence
 ====================================================
-Adds real-time web search to your agent using Tavily API
-as a custom Function Tool.
- 
+v2.x - Tavily as custom function tool with manual call handling
 Requires: TAVILY_API_KEY in .env
 Run: python labs/lab7_tavily_search.py
 """
@@ -14,14 +12,16 @@ import json
  
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
  
-from utils.config import get_clients, MODEL, print_header, print_step
-from azure.ai.projects.models import PromptAgentDefinition, FunctionTool
+from utils.config import (
+    get_clients, MODEL, print_header, print_step, ask_with_functions,
+)
+from azure.ai.projects.models import PromptAgentDefinition
 from tavily import TavilyClient
  
  
-# ─── Tavily Search Function ──────────────────────────
-# This function will be registered as a Function Tool.
-# The agent calls it whenever it needs live web data.
+# --------------------------------------------------
+# Tavily search function
+# --------------------------------------------------
 tavily_client = None
  
  
@@ -29,17 +29,11 @@ def web_search(query: str) -> str:
     """
     Search the web for current information using Tavily API.
  
-    Use this tool to find real-time information about insurance
-    regulations, industry news, compliance updates, or any
-    current events that are not in the uploaded documents.
- 
     Args:
-        query: The search query (e.g., "latest US insurance
-               regulations 2025")
+        query: The search query
  
     Returns:
-        JSON string with search results including titles,
-        URLs, and content summaries
+        JSON string with search results
     """
     global tavily_client
     if tavily_client is None:
@@ -69,26 +63,52 @@ def web_search(query: str) -> str:
         return json.dumps({"error": str(e)})
  
  
+# --------------------------------------------------
+# Function schema and registry
+# --------------------------------------------------
+FUNCTION_MAP = {
+    "web_search": web_search,
+}
+ 
+FUNCTION_TOOLS = [
+    {
+        "type": "function",
+        "name": "web_search",
+        "description": (
+            "Search the web for current information about insurance "
+            "regulations, industry news, compliance updates, or any "
+            "current events not in the uploaded documents."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "The search query"
+                }
+            },
+            "required": ["query"]
+        }
+    },
+]
+ 
+ 
 def main():
-    print_header(7, "Tavily Web Search — Regulatory Intelligence")
+    print_header(7, "Tavily Web Search - Regulatory Intelligence")
  
     api_key = os.environ.get("TAVILY_API_KEY")
     if not api_key:
-        print("   ❌ TAVILY_API_KEY not set in .env")
+        print("   [ERROR] TAVILY_API_KEY not set in .env")
         print("   Get a free key at https://tavily.com")
         return
  
     project_client, openai_client = get_clients()
  
-    # ── Step 1: Register web_search as Function Tool ────
-    # FunctionTool reads the type hints and docstring from
-    # web_search() to auto-generate the JSON schema.
+    # -- Step 1: Register web_search ---------------------
     print_step("Step 1: Register Tavily as Function Tool")
+    print("   [OK] web_search(query) - JSON schema registered")
  
-    functions = FunctionTool({"web_search": web_search})
-    print("   ✅ web_search(query) registered")
- 
-    # ── Step 2: Create regulatory agent ─────────────────
+    # -- Step 2: Create regulatory agent -----------------
     print_step("Step 2: Create Regulatory Intelligence Agent")
  
     agent = project_client.agents.create_version(
@@ -102,24 +122,15 @@ def main():
                 "news. Always cite sources with URLs. Present "
                 "information in a clear, actionable format."
             ),
-            tools=functions.definitions,
+            tools=FUNCTION_TOOLS,
         ),
     )
     print(f"   Agent: {agent.name} v{agent.version}")
  
-    # ── Step 3: Query for regulatory updates ────────────
+    # -- Step 3: Query for regulatory updates ------------
     print_step("Step 3: Query Regulatory Updates")
  
     conv = openai_client.conversations.create()
- 
-    def ask(q):
-        return openai_client.responses.create(
-            conversation=conv.id,
-            extra_body={"agent_reference": {
-                "name": agent.name, "version": agent.version,
-                "type": "agent_reference"}},
-            input=q,
-        )
  
     queries = [
         "What are the latest insurance regulatory changes in the US?",
@@ -130,21 +141,26 @@ def main():
     ]
  
     for i, q in enumerate(queries, 1):
-        print(f"\n   ┌─ Query {i}: {q}")
-        r = ask(q)
-        out = r.output_text
-        if len(out) > 500:
-            out = out[:500] + "..."
-        print(f"   └─ 🌐 {out}")
+        print(f"\n   --- Query {i} ---")
+        print(f"   Q: {q}")
  
-    # ── Step 4: Clean up ────────────────────────────────
+        answer = ask_with_functions(
+            openai_client, agent, conv.id,
+            q, FUNCTION_TOOLS, FUNCTION_MAP,
+        )
+ 
+        if len(answer) > 500:
+            answer = answer[:500] + "..."
+        print(f"   A: {answer}")
+ 
+    # -- Step 4: Clean up --------------------------------
     print_step("Step 4: Clean Up")
-    project_client.agents.delete_agent(agent.name)
-    print("   ✅ Agent deleted")
+    project_client.agents.delete(agent.name)
+    print("   [OK] Agent deleted")
  
     print(f"\n{'='*65}")
-    print("  ✅ Lab 7 Complete!")
-    print("  Next → python labs/lab8_production.py")
+    print("  [OK] Lab 7 Complete!")
+    print("  Next: python labs/lab8_production.py")
     print(f"{'='*65}\n")
  
  
