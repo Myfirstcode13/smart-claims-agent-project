@@ -9,8 +9,7 @@ Usage:
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
     from utils.config import get_clients, MODEL, print_header
 """
-
-import json 
+ 
 import os
 import sys
 from pathlib import Path
@@ -76,34 +75,19 @@ def print_step(step_text):
     print(f"  {step_text}")
     print(f"{'─'*50}")
 
-# --------------------------------------------------
+# ─────────────────────────────────────────────────────────────
 # 6. Function call loop (v2.x pattern)
-# --------------------------------------------------
- 
+# ─────────────────────────────────────────────────────────────
 import json
- 
+
 def ask_with_functions(openai_client, agent, conversation_id,
                        user_input, tools, function_map):
     """
     Send a message and handle the v2.x function call loop.
- 
-    In v2.x, when an agent wants to call a custom function:
-    1. The response contains function_call items (not text)
-    2. Your code executes the function locally
-    3. You send results back via function_call_output
-    4. The agent uses results to compose its final answer
- 
-    Args:
-        openai_client: OpenAI client from get_clients()
-        agent: Agent object with .name and .version
-        conversation_id: Conversation ID for context
-        user_input: User's question (str)
-        tools: List of tool definitions (JSON schemas)
-        function_map: Dict mapping function names to callables
- 
-    Returns:
-        str: The agent's final text response
+    NOTE: Do NOT pass tools= to responses.create() when using
+    agent_reference — tools are already on the agent definition.
     """
+
     response = openai_client.responses.create(
         conversation=conversation_id,
         extra_body={
@@ -114,8 +98,9 @@ def ask_with_functions(openai_client, agent, conversation_id,
             }
         },
         input=user_input,
+        # ← tools= removed here (causes 400 when agent_reference is set)
     )
- 
+
     # Loop until agent returns text (not function calls)
     max_rounds = 10  # safety limit
     for _ in range(max_rounds):
@@ -123,14 +108,14 @@ def ask_with_functions(openai_client, agent, conversation_id,
             item for item in response.output
             if item.type == "function_call"
         ]
- 
+
         if not function_calls:
             return response.output_text
- 
-        # Execute each function call
+
+        # Execute each function call locally
         tool_outputs = []
         for fc in function_calls:
-            print(f"      [TOOL CALL] {fc.name}({fc.arguments})")
+            print(f"    [TOOL CALL] {fc.name}({fc.arguments})")
             func = function_map.get(fc.name)
             if func:
                 try:
@@ -140,16 +125,16 @@ def ask_with_functions(openai_client, agent, conversation_id,
                     result = json.dumps({"error": str(e)})
             else:
                 result = json.dumps({"error": f"Unknown function: {fc.name}"})
- 
+
             tool_outputs.append({
                 "type": "function_call_output",
                 "call_id": fc.call_id,
                 "output": result if isinstance(result, str) else json.dumps(result),
             })
- 
-        # Send results back to agent
+
+        # Send results back — again NO tools= here
+         # Send results back — use previous_response_id, NOT conversation
         response = openai_client.responses.create(
-            conversation=conversation_id,
             extra_body={
                 "agent_reference": {
                     "name": agent.name,
@@ -158,6 +143,7 @@ def ask_with_functions(openai_client, agent, conversation_id,
                 }
             },
             input=tool_outputs,
+            previous_response_id=response.id,
         )
- 
+        
     return response.output_text

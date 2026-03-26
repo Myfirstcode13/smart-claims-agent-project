@@ -118,10 +118,9 @@ def main():
     print(f"   Agent: {agent.name} v{agent.version}")
  
     # -- Step 3: Test function calls ---------------------
+ 
     print_step("Step 3: Test Function Calls")
- 
-    conversation = openai_client.conversations.create()
- 
+
     tests = [
         ("Claim Lookup",
          "What is the status of claim CLM-0042?"),
@@ -135,16 +134,19 @@ def main():
          "Look up CLM-0100. Based on the details, does the existing "
          "fraud score seem appropriate?"),
     ]
- 
+
     for title, question in tests:
         print(f"\n   --- {title} ---")
         print(f"   User: {question[:80]}")
- 
+
+        # Fresh conversation per question avoids call_id conflicts
+        conversation = openai_client.conversations.create()
+
         answer = ask_with_functions(
             openai_client, agent, conversation.id,
             question, FUNCTION_TOOLS, FUNCTION_MAP,
         )
- 
+
         if len(answer) > 500:
             answer = answer[:500] + "..."
         print(f"   Agent: {answer}")
